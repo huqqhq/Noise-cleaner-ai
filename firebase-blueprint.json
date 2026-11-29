@@ -319,6 +319,68 @@
         "speechPreservationPct",
         "createdAt"
       ]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "Anonymous daily visit and noise-removal event log (zero PII) readable exclusively by the app owner.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique log document ID."
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Calendar day in YYYY-MM-DD (IST)."
+        },
+        "visitorId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Anonymous browser visitor identifier with no PII."
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["visit", "denoise"],
+          "description": "Whether this log marks a daily studio visit or a file clean."
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["none", "audio", "video"],
+          "description": "Processed media type or none for visit events."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["none", "balanced", "maximum", "natural"],
+          "description": "Isolation profile or none for visit events."
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Processed media duration in seconds (0 for visit events)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        }
+      },
+      "required": [
+        "logId",
+        "dateKey",
+        "visitorId",
+        "eventType",
+        "mediaType",
+        "mode",
+        "durationSec",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -341,6 +403,10 @@
     "/processingJobs/{jobId}": {
       "schema": { "$ref": "#/entities/ProcessingJob" },
       "description": "Noise removal job metadata records per user."
+    },
+    "/usageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UsageLog" },
+      "description": "Anonymous daily usage logs writable by visitors and readable only by the owner."
     }
   }
 }

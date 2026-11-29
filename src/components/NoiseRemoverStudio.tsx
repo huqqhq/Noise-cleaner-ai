@@ -20,10 +20,11 @@ import type {
   SubscriptionDoc,
 } from '../types';
 import { processNoiseRemovalInBrowser } from '../utils/clientDenoiseEngine';
+import { recordDenoiseUsage } from '../utils/usageTracker';
 import { WaveformCompare } from './WaveformCompare';
 
 interface NoiseRemoverStudioProps {
-  user: User;
+  user: User | null;
   subscription: SubscriptionDoc | null;
   hasActiveSubscription: boolean;
   isAdmin: boolean;
@@ -191,7 +192,11 @@ export function NoiseRemoverStudio({
       let shouldUseBrowserEngine = false;
 
       try {
-        const idToken = await user.getIdToken(true);
+        const headers: Record<string, string> = {};
+        if (user) {
+          const idToken = await user.getIdToken(true);
+          headers.Authorization = `Bearer ${idToken}`;
+        }
         const formData = new FormData();
         formData.append('file', selectedFile);
         formData.append('mode', mode);
@@ -205,9 +210,7 @@ export function NoiseRemoverStudio({
 
         const response = await fetch('/api/denoise', {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-          },
+          headers,
           body: formData,
         });
 
@@ -263,28 +266,33 @@ export function NoiseRemoverStudio({
 
       setResult(payload);
 
-      // Persist job metadata cleanly to Firestore history (never blocks download)
-      try {
-        const jobDocRef = doc(db, 'processingJobs', payload.jobId);
-        await setDoc(jobDocRef, {
-          jobId: payload.jobId,
-          userId: user.uid,
-          fileName: (selectedFile.name || 'recording').slice(0, 200),
-          mediaType: payload.mediaType,
-          mode,
-          durationSec: Math.max(0, Math.min(14400, Number(payload.durationSec) || 0)),
-          noiseReductionDb: Math.max(0, Math.min(100, Number(payload.noiseReductionDb) || 0)),
-          speechPreservationPct: Math.max(
-            0,
-            Math.min(100, Number(payload.speechPreservationPct) || 0),
-          ),
-          createdAt: serverTimestamp(),
-        });
-      } catch (fsErr) {
+      // Record anonymous daily usage (only owner can read these stats)
+      void recordDenoiseUsage(payload.mediaType, mode, payload.durationSec);
+
+      // Persist signed-in user's personal history if logged in (never blocks download)
+      if (user) {
         try {
-          handleFirestoreError(fsErr, OperationType.CREATE, `processingJobs/${payload.jobId}`);
-        } catch (loggedErr) {
-          console.error('History save error:', loggedErr);
+          const jobDocRef = doc(db, 'processingJobs', payload.jobId);
+          await setDoc(jobDocRef, {
+            jobId: payload.jobId,
+            userId: user.uid,
+            fileName: (selectedFile.name || 'recording').slice(0, 200),
+            mediaType: payload.mediaType,
+            mode,
+            durationSec: Math.max(0, Math.min(14400, Number(payload.durationSec) || 0)),
+            noiseReductionDb: Math.max(0, Math.min(100, Number(payload.noiseReductionDb) || 0)),
+            speechPreservationPct: Math.max(
+              0,
+              Math.min(100, Number(payload.speechPreservationPct) || 0),
+            ),
+            createdAt: serverTimestamp(),
+          });
+        } catch (fsErr) {
+          try {
+            handleFirestoreError(fsErr, OperationType.CREATE, `processingJobs/${payload.jobId}`);
+          } catch (loggedErr) {
+            console.error('History save error:', loggedErr);
+          }
         }
       }
     } catch (err) {
@@ -314,16 +322,16 @@ export function NoiseRemoverStudio({
         {isAdmin ? (
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 shrink-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="font-semibold text-emerald-300">Owner Access</span>
+            <span className="font-semibold text-emerald-300">Owner Mode</span>
             <span aria-hidden="true" className="text-slate-600">·</span>
             <span>Free Unlimited Processing</span>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 shrink-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="font-semibold text-emerald-300">Free Plan Active</span>
+            <span className="font-semibold text-emerald-300">100% Free Studio</span>
             <span aria-hidden="true" className="text-slate-600">·</span>
-            <span>Unlimited Processing</span>
+            <span>No Login Required</span>
           </div>
         )}
       </div>

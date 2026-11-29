@@ -87,31 +87,24 @@ async function startServer() {
         const authHeader = req.headers.authorization || '';
         const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
-        let subscriber;
-        try {
-          subscriber = await verifyActiveSubscriber(idToken);
-        } catch (err) {
-          const code = err instanceof Error ? err.message : 'SUBSCRIPTION_REQUIRED';
-          const messageMap: Record<string, string> = {
-            AUTH_REQUIRED: 'Google sign-in is required before processing media.',
-            INVALID_TOKEN: 'Session expired. Please sign in with Google again.',
-            UNVERIFIED_ACCOUNT: 'A verified Google email account is required.',
-            ACCOUNT_BANNED:
-              'Your account has been permanently blocked after 2 revocations. You can no longer submit UTRs or use this service.',
-            SUBSCRIPTION_REVOKED:
-              'Your subscription was revoked by the administrator. Please submit a new valid UTR after paying ₹49.',
-            SUBSCRIPTION_REQUIRED:
-              'Active ₹49 monthly plan required. Please pay via PhonePe/Paytm and submit your UTR first.',
-            SUBSCRIPTION_CHECK_FAILED:
-              'Could not verify subscription status right now. Please refresh and try again.',
-          };
-          if (uploadedFile) {
-            await fsp.unlink(uploadedFile.path).catch(() => undefined);
+        let subscriberUid = 'guest';
+        if (idToken) {
+          try {
+            const subscriber = await verifyActiveSubscriber(idToken);
+            subscriberUid = subscriber.uid;
+          } catch (err) {
+            const code = err instanceof Error ? err.message : '';
+            if (code === 'ACCOUNT_BANNED') {
+              if (uploadedFile) {
+                await fsp.unlink(uploadedFile.path).catch(() => undefined);
+              }
+              return res.status(403).json({
+                error:
+                  'Your account has been permanently blocked after 2 revocations. You can no longer use this service.',
+                code,
+              });
+            }
           }
-          return res.status(403).json({
-            error: messageMap[code] || 'Active monthly subscription required.',
-            code,
-          });
         }
 
         if (!uploadedFile) {
@@ -177,7 +170,7 @@ async function startServer() {
         jobStore.set(jobId, {
           jobId,
           token: accessToken,
-          uid: subscriber.uid,
+          uid: subscriberUid,
           outputPath: result.outputPath,
           outputFileName: result.outputFileName,
           mimeType: result.mimeType,

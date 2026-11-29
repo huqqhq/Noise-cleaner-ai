@@ -149,6 +149,23 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidUsageLog(data, logId) {
+      return data.keys().hasAll([
+          'logId', 'dateKey', 'visitorId', 'eventType', 'mediaType', 'mode', 'durationSec', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'logId', 'dateKey', 'visitorId', 'eventType', 'mediaType', 'mode', 'durationSec', 'createdAt'
+        ])
+        && data.logId is string && data.logId == logId && isValidId(data.logId)
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.visitorId is string && data.visitorId.size() >= 8 && data.visitorId.size() <= 64 && data.visitorId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.eventType is string && data.eventType in ['visit', 'denoise']
+        && data.mediaType is string && data.mediaType in ['none', 'audio', 'video']
+        && data.mode is string && data.mode in ['none', 'balanced', 'maximum', 'natural']
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 14400
+        && data.createdAt is timestamp;
+    }
+
     // =========================================================================
     // Collection Rules
     // =========================================================================
@@ -287,6 +304,19 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isVerifiedUser() && isValidId(adminId) && (adminId == request.auth.uid || isBootstrapAdmin());
       allow list, create, update, delete: if false;
+    }
+
+    // 7. Anonymous Daily Usage Logs (Write-only create for visitors; readable ONLY by Bootstrap Admin)
+    match /usageLogs/{logId} {
+      allow get: if isBootstrapAdmin() && isValidId(logId);
+      allow list: if isBootstrapAdmin();
+
+      allow create: if isValidId(logId)
+        && isValidUsageLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

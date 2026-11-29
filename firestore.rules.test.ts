@@ -241,4 +241,12 @@ export const DIRTY_DOZEN_TESTS: DirtyDozenCase[] = [
     },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 16,
+    name: 'Non-owner user attempting to read daily usageLogs analytics',
+    operation: 'list',
+    path: '/usageLogs',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

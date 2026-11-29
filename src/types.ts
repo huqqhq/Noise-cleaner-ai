@@ -14,6 +14,17 @@ export interface UserProfileDoc {
   updatedAt: Timestamp | null;
 }
 
+export interface UsageLogDoc {
+  logId: string;
+  dateKey: string;
+  visitorId: string;
+  eventType: 'visit' | 'denoise';
+  mediaType: 'none' | 'audio' | 'video';
+  mode: 'none' | IsolationMode;
+  durationSec: number;
+  createdAt: Timestamp | null;
+}
+
 export interface SubscriptionDoc {
   userId: string;
   userEmail: string;
